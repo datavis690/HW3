@@ -1,0 +1,151 @@
+---
+title: "Eliana Raposo HW3"
+output:
+  flexdashboard::flex_dashboard:
+    orientation: rows
+    vertical_layout: fill
+---
+
+## Intro {.sidebar}
+
+Preparing the dashboard based on the instructions given in the assignment. Using data from NCES Data Mass 2024-25. For my categorical variable, I chose to create a pie chart showing the proportion of school locales in MA. For my numeric variable I chose to create a violin chart showing the frequency of student to teacher ratios in MA; I also included the mean median and number of outliers in each direction as shown in the example code.
+
+```{r setup, include=FALSE}
+library(flexdashboard)
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(readxl)
+library(moments)
+
+eduma <- read_excel("ncesdata_MASS_202425.xlsx")
+eduma$`Student Teacher Ratio` <- as.numeric(eduma$`Student Teacher Ratio`)
+
+eduma <- eduma %>%
+  mutate(Locale_bin = sub(",.*", "", Locale))
+```
+
+```{r, include=FALSE}
+# Frequency table
+absoluteT <- table(eduma$Locale_bin)
+
+# Percent table
+propT <- prop.table(absoluteT) * 100
+
+# Convert table to dataframe for ggplot
+tableFreq <- as.data.frame(absoluteT)
+names(tableFreq) <- c("Locale_bin","Count")
+
+# Add percent column
+tableFreq$Percent <- as.vector(propT)
+
+tableFreq
+```
+
+
+Row
+-------------------------------------
+
+### Distribution of Schools by Locale
+```{r}
+ggplot(tableFreq, aes(x = "", y = Percent, fill = Locale_bin)) +
+  geom_col(width = 1) +
+  coord_polar(theta = "y") +
+
+  geom_text(aes(label = paste0(Locale_bin, "\n", round(Percent,1), "%")),
+            position = position_stack(vjust = 0.5),
+            size = 4) +
+
+  labs(title = "Distribution of Schools by Locale") +
+
+  theme_void() +
+  theme(legend.position = "none")+
+  labs(caption = "Source: US Department of Education")
+```
+
+
+Row
+-------------------------------------
+
+### Student-Teacher Ratio in MA
+```{r}
+# setup
+md = median(eduma$`Student Teacher Ratio`, na.rm = TRUE)
+mn = mean(eduma$`Student Teacher Ratio`, na.rm = TRUE)
+sk = skewness(eduma$`Student Teacher Ratio`, na.rm = TRUE)
+
+q1 = quantile(eduma$`Student Teacher Ratio`, 0.25, na.rm = TRUE)
+q3 = quantile(eduma$`Student Teacher Ratio`, 0.75, na.rm = TRUE)
+iqr = q3 - q1
+
+upperT = q3 + 1.5*iqr
+lowerT = q1 - 1.5*iqr
+
+upperOcount = sum(eduma$`Student Teacher Ratio` > upperT, na.rm = TRUE)
+lowOcount = sum(eduma$`Student Teacher Ratio` < lowerT, na.rm = TRUE)
+
+# text
+txtMean = paste0("Mean:", round(mn))
+txtMedian = paste0("Median:", round(md,1))
+txtOutliersUp = paste0("upper outlying schools: ", upperOcount)
+txtOutliersLo = paste0("lower outlying schools: ", lowOcount)
+
+# base plot
+base = ggplot(eduma, aes(x = 0, y = `Student Teacher Ratio`)) +
+       theme_classic()
+
+# violin plot
+vio = base +
+      geom_violin(trim = FALSE, fill = "grey")
+
+# final plot
+viobox = vio +
+  scale_y_continuous(trans = scales::pseudo_log_trans(base = 10)) +
+  geom_boxplot(width = 0.25,
+               outlier.color = "red",
+               colour = "white",
+               fill = "black") +
+  coord_flip() +
+  labs(x = "Frequency", title = "Frequencies of Student to Teacher Ratios",caption = "Source: US Department of Education") +
+
+  theme(axis.text.y = element_text(),
+        axis.ticks.y = element_line()) +
+
+  geom_hline(yintercept = mn,
+             color = "darkgreen",
+             linetype = "dotted") +
+
+  annotate("text",
+           x = 0.3,
+           y = mn + 2,
+           label = txtMean,
+           color = "darkgreen",
+           angle = 90,
+           fontface = "bold") +
+
+  annotate("label",
+           x = 0,
+           y = md,
+           label = txtMedian,
+           fill = "black",
+           color = "white",
+           angle = 90,
+           fontface = "bold") +
+
+  annotate("text",
+           x = 0.1,
+           y = upperT + 50,
+           label = txtOutliersUp,
+           color = "red",
+           size = 4) +
+
+  annotate("text",
+         x = 0.1,
+         y = lowerT - 3,
+         label = paste0("Lower outlying\nschools: ", lowOcount),
+         color = "red",
+         size = 4)
+
+viobox
+```
+
